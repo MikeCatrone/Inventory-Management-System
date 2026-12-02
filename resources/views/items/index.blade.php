@@ -39,7 +39,7 @@
                                     <td>
                                         @if ($item->picture)
                                             <img
-                                                src="{{ asset($item->picture) }}"
+                                                src="{{ asset('storage/items/' . $item->picture) }}"
                                                 alt="{{ $item->title }}"
                                                 style="width: 60px; height: 60px; object-fit: cover;"
                                                 class="rounded"

@@ -5,10 +5,15 @@ namespace App\Http\Controllers;
 use App\Models\Categories;
 use App\Models\Items;
 use Illuminate\Http\Request;
-use Session;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Intervention\Image\Drivers\Gd\Driver;
+use Intervention\Image\ImageManager;
 
 class ItemsController extends Controller
 {
+
+
 
     /**
      * Display a listing of the resource.
@@ -52,9 +57,7 @@ class ItemsController extends Controller
             'picture'     => ['required', 'file', 'image', 'max:5120'],
         ]);
 
-        $file = $request->file('picture');
-        $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-        $file->move(public_path('images'), $filename);
+        $filename = $this->storeThreeImageSizes($request->file('picture'));
 
         $item = new Items;
         $item->category_id = $validated['category_id'];
@@ -63,16 +66,13 @@ class ItemsController extends Controller
         $item->price       = $validated['price'];
         $item->quantity    = $validated['quantity'];
         $item->sku         = $validated['sku'];
-        $item->picture     = 'images/' . $filename;
+        $item->picture     = $filename;
         $item->save();
-
-        Session::flash('success', 'A new item has been created.');
 
         return redirect()
             ->route('items.index')
             ->with('success', 'A new item has been created.');
     }
-
 
 
 
@@ -86,6 +86,7 @@ class ItemsController extends Controller
 
         return view('items.edit', compact('item', 'categories'));
     }
+
 
 
     /**
@@ -104,18 +105,11 @@ class ItemsController extends Controller
             'picture'     => ['nullable', 'file', 'image', 'max:5120'],
         ]);
 
-        $picturePath = $item->picture;
+        $filename = $item->picture;
 
         if ($request->hasFile('picture')) {
-            $file = $request->file('picture');
-            $filename = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('images'), $filename);
-
-            if ($item->picture && file_exists(public_path($item->picture))) {
-                @unlink(public_path($item->picture));
-            }
-
-            $picturePath = 'images/' . $filename;
+            $this->deleteThreeImageSizes($item->picture);
+            $filename = $this->storeThreeImageSizes($request->file('picture'));
         }
 
         $item->category_id = $validated['category_id'];
@@ -124,15 +118,14 @@ class ItemsController extends Controller
         $item->price       = $validated['price'];
         $item->quantity    = $validated['quantity'];
         $item->sku         = $validated['sku'];
-        $item->picture     = $picturePath;
+        $item->picture     = $filename;
         $item->save();
-
-        Session::flash('success', 'The item has been updated.');
 
         return redirect()
             ->route('items.index')
             ->with('success', 'The item has been updated.');
     }
+
 
 
     /**
@@ -141,13 +134,54 @@ class ItemsController extends Controller
 
     public function destroy(Items $item)
     {
+        $this->deleteThreeImageSizes($item->picture);
         $item->delete();
-
-        Session::flash('success', 'Item deleted.');
 
         return redirect()
             ->route('items.index')
             ->with('success', 'Item deleted.');
     }
+
+    private function storeThreeImageSizes(UploadedFile $file): string
+    {
+        $extension = strtolower($file->getClientOriginalExtension());
+        $filename = time() . '_' . uniqid() . '.' . $extension;
+        $folder = 'items';
+
+        Storage::disk('public')->makeDirectory($folder);
+
+        // 1. Original uploaded image in storage/app/public/items
+        Storage::disk('public')->putFileAs($folder, $file, $filename);
+
+        // 2. Resized images in the same folder (Intervention Image v4)
+        $manager = ImageManager::usingDriver(Driver::class); //
+
+        $tnImage = $manager->decodePath($file->getRealPath()) //
+            ->cover(100, 100)
+            ->encodeUsingFileExtension($extension); //
+        Storage::disk('public')->put($folder . '/tn_' . $filename, (string) $tnImage);
+
+        $lrgImage = $manager->decodePath($file->getRealPath()) //
+            ->cover(300, 300)
+            ->encodeUsingFileExtension($extension); //
+        Storage::disk('public')->put($folder . '/lrg_' . $filename, (string) $lrgImage);
+
+        return $filename;
+    }
+
     
+    private function deleteThreeImageSizes(?string $filename): void
+    {
+        if (! $filename) {
+            return;
+        }
+
+        $folder = 'items';
+
+        Storage::disk('public')->delete([
+            $folder . '/' . $filename,
+            $folder . '/tn_' . $filename,
+            $folder . '/lrg_' . $filename,
+        ]);
+    }
 }

@@ -122,7 +122,7 @@
                             @if ($item->picture)
                                 <div class="mb-2">
                                     <img
-                                        src="{{ asset($item->picture) }}"
+                                        src="{{ asset('storage/items/' . $item->picture) }}"
                                         alt="{{ $item->title }}"
                                         style="width: 90px; height: 90px; object-fit: cover;"
                                         class="rounded"
