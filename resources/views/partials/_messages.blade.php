@@ -1,4 +1,6 @@
 
+{{-- Not needed for the project, but just in case --}}
+
 @if(session()->has('success')) {{-- $_SESSION['success']   --}}
 
     <div class="alert alert-success" role="alert">
